@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>萬能提示詞｜提示詞鍛造終端</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-void: #080b12;
+    --bg-panel: #0e1520;
+    --bg-panel-raised: #131b28;
+    --line-dim: #1c2836;
+    --cyan: #00e5ff;
+    --cyan-dim: rgba(0, 229, 255, 0.35);
+    --cyan-glow: rgba(0, 229, 255, 0.14);
+    --orange: #ff6b35;
+    --orange-dim: rgba(255, 107, 53, 0.35);
+    --orange-glow: rgba(255, 107, 53, 0.14);
+    --text-main: #dce8f0;
+    --text-dim: #5c7a8a;
+    --text-faint: #3a4c58;
+    --danger: #ff3860;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-void);
+    color: var(--text-main);
+    font-family: 'Noto Sans TC', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body {
+    min-height: 100vh;
+    background-image:
+      linear-gradient(var(--line-dim) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line-dim) 1px, transparent 1px);
+    background-size: 42px 42px;
+    background-position: center top;
+    position: relative;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 229, 255, 0.08), transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .noise-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0.025;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .scan-sweep {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    box-shadow: 0 0 20px 4px var(--cyan);
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .scan-sweep.active {
+    animation: sweepDown 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  @keyframes sweepDown {
+    0% { top: 0; opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+
+  .flash-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--cyan);
+    z-index: 199;
+    opacity: 0;
+    pointer-events: none;
+    mix-blend-mode: screen;
+  }
+  .flash-overlay.active {
+    animation: flashPulse 0.9s ease-out;
+  }
+  .flash-overlay.orange-flash.active {
+    background: var(--orange);
+  }
+  @keyframes flashPulse {
+    0% { opacity: 0; }
+    8% { opacity: 0.12; }
+    16% { opacity: 0; }
+    22% { opacity: 0.06; }
+    30% { opacity: 0; }
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 32px 20px 100px;
+  }
+
+  /* ===== Header ===== */
+  header {
+    margin-bottom: 28px;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.28em;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 7px; height: 7px;
+    background: var(--cyan);
+    box-shadow: 0 0 8px 2px var(--cyan);
+    animation: blink 1.6s infinite;
+    flex-shrink: 0;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+
+  h1 {
+    font-family: 'Noto Sans TC', sans-serif;
+    font-weight: 900;
+    font-size: clamp(2.2rem, 9vw, 3.2rem);
+    letter-spacing: 0.06em;
+    margin: 0 0 6px;
+    line-height: 1.15;
+    background: linear-gradient(135deg, #ffffff 0%, var(--cyan) 55%, var(--orange) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: var(--text-dim);
+    letter-spacing: 0.02em;
+  }
+
+  .stat-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+  }
+  .stat-chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 7px 13px;
+    border: 1px solid var(--line-dim);
+    background: var(--bg-panel);
+    color: var(--text-dim);
+    position: relative;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .stat-chip b { color: var(--cyan); font-weight: 700; }
+  .stat-chip.orange b { color: var(--orange); }
+
+  /* ===== Panel base w/ circuit corners ===== */
+  .panel {
+    position: relative;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-dim);
+    padding: 24px 20px;
+    margin-bottom: 20px;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  .panel::before, .panel::after {
+    content: "";
+    position: absolute;
+    width: 20px; height: 20px;
+    pointer-events: none;
+  }
+  .panel::before {
+    top: -1px; left: -1px;
+    border-top: 2px solid var(--cyan-dim);
+    border-left: 2px solid var(--cyan-dim);
+  }
+  .panel::after {
+    bottom: -1px; right: -1px;
+    border-bottom: 2px solid var(--cyan-dim);
+    border-right: 2px solid var(--cyan-dim);
+  }
+  .panel.mode-video::before { border-color: var(--orange-dim); }
+  .panel.mode-video::after { border-color: var(--orange-dim); }
+
+  .panel-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  .panel-label .num {
+    color: var(--cyan);
+    font-weight: 700;
+  }
+
+  /* ===== Textarea ===== */
+  .terminal-input {
+    position: relative;
+    background: #060a10;
+    border: 1px solid var(--line-dim);
+    padding: 4px;
+  }
+  .terminal-input-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line-dim);
+  }
+  .terminal-input-bar span {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text-faint);
+  }
+  .terminal-input-bar .lbl {
+    margin-left: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-faint);
+    letter-spacing: 0.1em;
+  }
+  textarea#ideaInput {
+    width: 100%;
+    min-height: 96px;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: vertical;
+    color: var(--text-main);
+    font-family: 'Noto Sans TC', sans-serif;
+    font-size: 16px;
+    line-height: 1.7;
+    padding: 14px 14px 10px;
+    caret-color: var(--cyan);
+  }
+  textarea#ideaInput::placeholder {
+    color: var(--text-faint);
+  }
+  .input-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 14px 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  /* ===== Mode selector ===== */
+  .mode-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .mode-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 14px;
+    background: var(--bg-panel-raised);
+    border: 1px solid var(--line-dim);
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.2s ease, background 0.2s ease;
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  }
+  .mode-card:active { transform: scale(0.98); }
+  .mode-icon {
+    width: 34px; height: 34px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-void);
+    border: 1px solid var(--line-dim);
+    font-size: 16px;
+  }
+  .mode-text {
+    min-width: 0;
+    flex: 1;
+  }
+  .mode-text b {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+    margin-bottom: 3px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mode-text span {
+    display: block;
+    font-size: 10px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mode-check {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 16px; height: 16px;
+    border: 1px solid var(--line-dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: transparent;
+  }
+  @media (max-width: 360px) {
+    .mode-card {
+      padding: 13px 10px;
+      gap: 8px;
+    }
+    .mode-icon {
+      width: 28px; height: 28px;
+      font-size: 14px;
+    }
+    .mode-text b { font-size: 12px; }
+    .mode-text span { font-size: 9px; }
+    .stat-chip { font-size: 11px; padding: 6px 10px; }
+  }
+  .mode-card.selected {
+    border-color: var(--cyan);
+    background: linear-gradient(135deg, var(--cyan-glow), transparent 70%);
+  }
+  .mode-card.selected .mode-icon {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .mode-card.selected .mode-check {
+    border-color: var(--cyan);
+    background: var(--cyan);
+    color: #06121a;
+  }
+  .mode-card[data-mode="video"].selected {
+    border-color: var(--orange);
+    background: linear-gradient(135deg, var(--orange-glow), transparent 70%);
+  }
+  .mode-card[data-mode="video"].selected .mode-icon {
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+  .mode-card[data-mode="video"].selected .mode-check {
+    border-color: var(--orange);
+    background: var(--orange);
+    color: #1a0e08;
+  }
+
+  /* ===== Forge button ===== */
+  .forge-btn {
+    position: relative;
+    width: 100%;
+    padding: 19px;
+    background: var(--bg-panel-raised);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    font-family: 'Noto Sans TC', sans-serif;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    overflow: hidden;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  .forge-btn:active { transform: scale(0.99); }
+  .forge-btn.mode-video {
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+  .forge-btn::before {
+    content: "";
+    position: absolute;
+    top: 0; left: -100%;
+    width: 60%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+    transition: none;
+  }
+  .forge-btn.forging::before {
+    animation: sweepBtn 0.7s ease-in-out;
+  }
+  @keyframes sweepBtn {
+    0% { left: -60%; }
+    100% { left: 120%; }
+  }
+  .forge-btn:hover {
+    box-shadow: 0 0 24px -4px var(--cyan-dim);
+  }
+  .forge-btn.mode-video:hover {
+    box-shadow: 0 0 24px -4px var(--orange-dim);
+  }
+
+  .random-btn {
+    width: 100%;
+    padding: 13px;
+    background: transparent;
+    border: 1px dashed var(--line-dim);
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    margin-bottom: 12px;
+  }
+  .random-btn:active { transform: scale(0.99); }
+
+  /* ===== Output ===== */
+  .output-panel {
+    min-height: 160px;
+  }
+  .output-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .output-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .output-title .dot {
+    width: 7px; height: 7px;
+    background: var(--text-faint);
+    flex-shrink: 0;
+  }
+  .output-title.ready .dot {
+    background: var(--cyan);
+    box-shadow: 0 0 8px 2px var(--cyan);
+  }
+  .output-title.ready.video .dot {
+    background: var(--orange);
+    box-shadow: 0 0 8px 2px var(--orange);
+  }
+  .copy-btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    padding: 7px 13px;
+    background: var(--bg-void);
+    border: 1px solid var(--line-dim);
+    color: var(--text-dim);
+    cursor: pointer;
+    letter-spacing: 0.05em;
+  }
+  .copy-btn:active { transform: scale(0.96); }
+  .copy-btn.copied {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+
+  .output-body {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14.5px;
+    line-height: 1.9;
+    color: var(--text-main);
+    min-height: 90px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .output-body.placeholder {
+    color: var(--text-faint);
+  }
+  .output-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-dim);
+    flex-wrap: wrap;
+  }
+  .meta-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    padding: 4px 9px;
+    border: 1px solid var(--line-dim);
+    color: var(--text-dim);
+  }
+  .meta-tag.style-tag {
+    color: var(--cyan);
+    border-color: var(--cyan-dim);
+  }
+  .meta-tag.style-tag.video {
+    color: var(--orange);
+    border-color: var(--orange-dim);
+  }
+
+  .cursor-blink {
+    display: inline-block;
+    width: 8px;
+    height: 16px;
+    background: var(--cyan);
+    margin-left: 2px;
+    vertical-align: middle;
+    animation: blink 0.9s infinite;
+  }
+  .cursor-blink.video { background: var(--orange); }
+
+  /* ===== Recent history ===== */
+  .history-panel {
+    display: none;
+  }
+  .history-panel.has-items { display: block; }
+  .history-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line-dim);
+    font-size: 12.5px;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-item .h-text {
+    color: var(--text-dim);
+    line-height: 1.6;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .history-item .h-tag {
+    flex-shrink: 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+
+  /* ===== Footer ===== */
+  footer {
+    margin-top: 32px;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--text-faint);
+    line-height: 1.8;
+  }
+
+  ::selection {
+    background: var(--cyan-dim);
+    color: #06121a;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="noise-overlay"></div>
+<div class="scan-sweep" id="scanSweep"></div>
+<div class="flash-overlay" id="flashOverlay"></div>
+
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">PROMPT FORGE TERMINAL // v1.0</div>
+    <h1>萬能提示詞</h1>
+    <div class="subtitle">輸入一個念頭，鍛造成可直接使用的結構化提示詞。</div>
+    <div class="stat-row">
+      <div class="stat-chip">咒語庫 <b>200</b> 種</div>
+      <div class="stat-chip">圖片 <b>100</b></div>
+      <div class="stat-chip orange">影片 <b>100</b></div>
+    </div>
+  </header>
+
+  <!-- STEP 01 : IDEA -->
+  <div class="panel" id="ideaPanel">
+    <div class="panel-label"><span class="num">01</span> 輸入你的想法</div>
+    <div class="terminal-input">
+      <div class="terminal-input-bar">
+        <span></span><span></span><span></span>
+        <span class="lbl">idea.input</span>
+      </div>
+      <textarea id="ideaInput" placeholder="例如：貓狗趣味路邊攤爭奪市場搶客人。" maxlength="200"></textarea>
+      <div class="input-footer">
+        <span>純前端運算・無伺服器・無資料上傳</span>
+        <span id="charCount">0 / 200</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 02 : MODE -->
+  <div class="panel">
+    <div class="panel-label"><span class="num">02</span> 選擇生成模式</div>
+    <div class="mode-grid">
+      <div class="mode-card selected" data-mode="image">
+        <div class="mode-icon">◈</div>
+        <div class="mode-text">
+          <b>圖片提示詞</b>
+          <span>構圖・鏡頭・光影・材質</span>
+        </div>
+        <div class="mode-check">✓</div>
+      </div>
+      <div class="mode-card" data-mode="video">
+        <div class="mode-icon">▷</div>
+        <div class="mode-text">
+          <b>影片提示詞</b>
+          <span>運鏡・動態・聲音・情緒</span>
+        </div>
+        <div class="mode-check">✓</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIONS -->
+  <button class="random-btn" id="randomBtn">✦ 隨機靈感（腦袋空白時使用）</button>
+  <button class="forge-btn" id="forgeBtn">鍛造提示詞 →</button>
+
+  <!-- OUTPUT -->
+  <div class="panel output-panel" style="margin-top:20px;">
+    <div class="output-header">
+      <div class="output-title" id="outputTitle">
+        <span class="dot"></span> FORGED PROMPT
+      </div>
+      <button class="copy-btn" id="copyBtn">複製提示詞</button>
+    </div>
+    <div class="output-body placeholder" id="outputBody">你鍛造出的提示詞會顯示在這裡。</div>
+    <div class="output-meta" id="outputMeta" style="display:none;"></div>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="panel history-panel" id="historyPanel">
+    <div class="panel-label">最近鍛造紀錄</div>
+    <div id="historyList"></div>
+  </div>
+
+  <footer>
+    © 2026 萬能提示詞 · 純前端運算，資料不離開你的裝置<br>
+    200 組模板隨機演算・不重複結構組合
+  </footer>
+
+</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const IMAGE_TEMPLATES = [{"style":"賽博龐克","text":"{input}，霓虹濕漉的未來都市街景，低角度仰視構圖，35mm 電影鏡頭，紫紅與電光藍高反差光影，全息投影反射在濕滑柏油路面，賽博義體金屬材質特寫，冷調青紫色調，8K 超高清渲染，銳利邊緣光"},{"style":"科幻","text":"{input}，太空站內部艙室構圖，廣角魚眼鏡頭，冷白工業照明搭配警示紅光源，鈦合金與碳纖維材質，藍灰工業色調，超寫實渲染品質，體積光穿透塵埃粒子"},{"style":"賽博龐克","text":"{input}，俯瞰視角的巨型都市峽谷，長焦壓縮鏡頭，霓虹招牌逆光剪影，全息廣告牌漫射光暈，濕潤金屬與玻璃帷幕材質，青橙互補色調，電影級動態範圍，雨絲反光細節"},{"style":"科技感","text":"{input}，極簡主義實驗室構圖，微距鏡頭特寫，柔和環形補光燈，無菌白與科技藍材質，冷冽單色調，產品級渲染精度，光滑表面高光反射"},{"style":"賽博龐克","text":"{input}，地下駭客據點構圖，手持晃動鏡頭感，多層螢幕藍光源交錯，裸露電路板與管線材質，暗綠與洋紅色調，粗顆粒賽博美學，故障藝術雜訊疊加"},{"style":"科幻","text":"{input}，外星文明遺跡構圖，仰角史詩鏡頭，超自然發光晶體光源，未知合金與能量場材質，紫金漸層色調，概念藝術級渲染，能量粒子飄浮特效"},{"style":"科技感","text":"{input}，未來智能座艙內部，環繞式構圖，柔焦廣角鏡頭，環境自適應氛圍燈光，觸感玻璃與軟性複合材質，暖白科技色調，工業設計渲染品質，介面投影光暈"},{"style":"賽博龐克","text":"{input}，雨夜霓虹小巷構圖，中距離街拍鏡頭，招牌反射水窪光影，斑駁磚牆與破損塑料材質，青粉高飽和色調，寫實顆粒感，蒸氣氤氳氛圍"},{"style":"科幻","text":"{input}，星際戰艦艦橋構圖，對稱正面鏡頭，控制台儀表冷光源，強化玻璃與複合裝甲材質，深藍銀灰色調，硬科幻渲染精度，全息星圖投影"},{"style":"科技感","text":"{input}，量子運算核心特寫，超微距鏡頭，脈衝式冷光源閃爍，透明晶格與液冷管路材質，靛藍科技色調，超寫實細節渲染，數據流光跡殘影"},{"style":"賽博龐克","text":"{input}，摩天大樓頂層天台構圖，廣角俯瞰鏡頭，城市光害橘紅色調滲透夜空，混凝土與破碎霓虹管材質，煙燻橙紫色調，電影級顆粒質感，無人機盤旋光跡"},{"style":"科幻","text":"{input}，異星荒漠遺跡構圖，超廣角風景鏡頭，雙月交輝的冷暖對比光，風化岩石與鏽蝕金屬材質，赭紅與冰藍色調，史詩級渲染規格，沙塵粒子飄散"},{"style":"科技感","text":"{input}，模組化機器人特寫，工業產品鏡頭，均勻無影棚光，拋光鋁合金與碳纖維材質，銀白中性色調，工程藍圖級精細度，接縫細節清晰可見"},{"style":"賽博龐克","text":"{input}，義體改造診所內部，斜角構圖，手術燈搭配霓虹反光，不鏽鋼器械與人造皮膚材質，血紅與病態綠色調，寫實醫療級渲染，蒸氣消毒氛圍"},{"style":"科幻","text":"{input}，蟲洞穿越瞬間構圖，動態拉伸鏡頭，扭曲時空的彩虹色散光，能量漩渦與星塵材質，紫藍漸層色調，物理模擬級渲染，光線彎曲特效"},{"style":"科技感","text":"{input}，無塵室晶圓製造構圖，俯視平面鏡頭，均質冷白照明，矽晶圓反光與潔淨服材質，淺藍白色調，工業攝影級精度，機械臂運動軌跡"},{"style":"賽博龐克","text":"{input}，地鐵站台夜間場景，透視消失點構圖，車廂窗光流動殘影，磨損金屬扶手與廣告燈箱材質，暗紫與螢光綠色調，賽博寫實渲染，人群剪影疊加"},{"style":"科幻","text":"{input}，戴森球建造工地構圖，超大遠景鏡頭，恆星本體逆光剪影，太陽能板與桁架結構材質，金黃與深空黑色調，天文級渲染規格，能量收集光束"},{"style":"科技感","text":"{input}，腦機介面實驗室特寫，淺景深鏡頭，藍紫色神經訊號指示光，透明電極貼片與矽膠材質，冷靛藍色調，醫療科技級渲染，神經脈衝光跡視覺化"},{"style":"賽博龐克","text":"{input}，屋頂追逐戰構圖，動態傾斜鏡頭，探照燈掃射穿透雨幕，濕滑鐵皮與管道材質，冷藍夜色與暖橙警燈對比，動作電影級渲染，運動模糊殘影"},{"style":"科幻","text":"{input}，時空艦隊集結構圖，全景史詩鏡頭，多重光源的星際背景，曲速引擎光紋與裝甲板材質，深邃靛藍色調，好萊塢視效級渲染，引擎尾焰拖曳光跡"},{"style":"科技感","text":"{input}，全息投影會議室構圖，中心對稱鏡頭，投影體自發光效果，玻璃桌面與空氣成像材質，透明淺藍色調，未來辦公概念渲染，數據粒子懸浮"},{"style":"賽博龐克","text":"{input}，黑市交易巷弄構圖，窺視型窄角鏡頭，單一霓虹燈管光源，濕潤紙箱與塑膠帆布材質，深紅與病態黃色調，寫實紀實風格渲染，煙霧繚繞氛圍"},{"style":"科幻","text":"{input}，反重力城市懸浮構圖，仰望廣角鏡頭，多層光源交織的未來天空，磁浮軌道與透明橋樑材質，銀白與天藍色調，建築概念級渲染，能量場漣漪擴散"},{"style":"科技感","text":"{input}，仿生義肢工坊特寫，工業微距鏡頭，定向聚光燈突顯細節，仿生矽膠與精密齒輪材質，暖銅與冷鋼對比色調，產品攝影級渲染，機械關節運動軌跡"},{"style":"賽博龐克","text":"{input}，霓虹麻將館內部構圖，低角度環境鏡頭，混合色溫招牌光源，老舊木桌與電子屏幕材質，復古霓虹撞色調，寫實復古渲染，煙霧與燈光交織氛圍"},{"style":"科幻","text":"{input}，行星防禦護盾激活構圖，超廣角天文鏡頭，護盾能量場自發光效果，大氣層與力場網格材質，藍綠能量色調，特效級渲染規格，衝擊波擴散光紋"},{"style":"科技感","text":"{input}，奈米機器人集群特寫，電子顯微鏡視角，藍色螢光標記照明，金屬奈米結構材質，深藍螢光色調，科學可視化渲染，粒子群聚運動軌跡"},{"style":"賽博龐克","text":"{input}，高架橋下貧民窟構圖，紀實街拍鏡頭，破碎光源穿透鐵皮縫隙，鏽蝕鋼樑與塑膠帆布材質，灰褐與病態綠對比色調，紀實攝影級渲染，塵埃懸浮光柱"},{"style":"科幻","text":"{input}，母艦艙門開啟瞬間構圖，仰角衝擊鏡頭，艙內強光逆襯剪影，重型裝甲門與液壓機構材質，冷白刺眼光調，視效大片渲染規格，蒸氣噴發特效"},{"style":"科技感","text":"{input}，智慧城市控制中樞構圖，鳥瞰俯視鏡頭，數據可視化投影光源，玻璃帷幕與LED地板材質，藍紫科技色調，建築渲染級精度，數據流光紋交錯"},{"style":"賽博龐克","text":"{input}，天橋人潮夜景構圖，望遠壓縮鏡頭，廣告螢幕強光溢出，人群傘具與雨衣材質，霓虹反射濕潤色調，街拍寫實渲染，雨滴軌跡與光斑"},{"style":"科幻","text":"{input}，克隆培養艙室構圖，正面對稱鏡頭，培養液藍綠色透光效果，玻璃艙壁與液體材質，冷綠螢光色調，生物科幻渲染，氣泡上升軌跡"},{"style":"科技感","text":"{input}，光子通訊塔特寫，仰視建築鏡頭，脈衝訊號燈光源，複合材料塔身與天線陣列材質，銀灰科技色調，工程渲染級精度，訊號波紋擴散"},{"style":"賽博龐克","text":"{input}，改裝機車追逐場景，低速動態鏡頭，車頭燈劃破霓虹夜色，改裝金屬與皮革材質，深藍夜色與暖黃車燈對比，動作片級渲染，速度殘影拖曳"},{"style":"科幻","text":"{input}，太空電梯基座構圖，仰望透視鏡頭，纜繩延伸至天際的縱深光效，複合纖維纜繩與基座鋼構材質，晨昏漸變色調，建築奇觀渲染，雲層穿透光束"},{"style":"科技感","text":"{input}，柔性顯示屏工廠構圖，俯視生產線鏡頭，均勻LED陣列照明，柔性面板與潔淨材質，純淨白藍色調，工業4.0渲染規格，機械手臂精密運動"},{"style":"賽博龐克","text":"{input}，酸雨中的廣告招牌構圖，仰角雨中鏡頭，破損霓虹閃爍光源，鏽蝕鋼架與碎裂玻璃材質，酸性綠與病態紫色調，末日寫實渲染，酸霧瀰漫氛圍"},{"style":"科幻","text":"{input}，人工智能核心意識具象化，抽象幾何鏡頭，內部自發光脈衝，數位結晶與光纖材質，靛藍紫漸層色調，數位藝術級渲染，意識流光紋演化"},{"style":"科技感","text":"{input}，量子加密終端特寫，桌面產品鏡頭，柔和側光突顯質感，鈦金屬外殼與觸控面板材質，深空灰科技色調，工業設計渲染，量子態光點閃爍"},{"style":"賽博龐克","text":"{input}，違禁品交易地下市場，紀實潛入鏡頭，昏黃燈泡與螢幕藍光交錯，油布攤位與走私箱材質，暗調撞色渲染，紀實顆粒質感，煙味繚繞氛圍感"},{"style":"科幻","text":"{input}，行星際貨運站構圖，工業廣角鏡頭，貨櫃區工作燈照明，集裝箱與起重機械材質，工業藍灰色調，硬派科幻渲染，蒸氣排放光柱"},{"style":"科技感","text":"{input}，仿生眼球植入特寫，醫療微距鏡頭，環形無影燈照明，虹膜感應器與矽膠組織材質，冷藍醫療色調，生物科技渲染，虹膜掃描光紋"},{"style":"賽博龐克","text":"{input}，霓虹拉麵攤構圖，低角度街頭鏡頭，蒸氣燈籠混合光源，濕潤木製攤車與塑膠布簾材質，暖橙冷藍撞色渲染，街頭寫實質感，熱氣氤氳飄升"},{"style":"科幻","text":"{input}，星際傳送門啟動瞬間，中心爆發式鏡頭，門框能量環自發光，異次元材質扭曲效果，紫藍能量色調，特效大片渲染，時空裂縫光紋"},{"style":"科技感","text":"{input}，全自動化倉儲機器人群，俯視工廠鏡頭，均勻頂部照明，金屬貨架與傳送帶材質，工業橙灰色調，物流科技渲染，路徑規劃光跡顯示"},{"style":"賽博龐克","text":"{input}，天台違建屋夜景構圖，斜角紀實鏡頭，違法接電的雜亂燈串光源，波浪鐵皮與晾曬衣物材質，破敗霓虹撞色調，寫實貧民區渲染，蒸氣管線排放"},{"style":"科幻","text":"{input}，深空探測器登陸構圖，遠景航拍鏡頭，異星大氣散射光效果，探測器金屬外殼與異星地表材質，橙紅陌生色調，NASA紀實級渲染，塵土揚起軌跡"},{"style":"科技感","text":"{input}，生物晶片植入手術構圖，手術室俯視鏡頭，無影燈精確照明，鈦金屬晶片與活體組織材質，無菌冷白色調，精密外科渲染，顯微器械反光"},{"style":"賽博龐克","text":"{input}，霓虹電玩街機廳，橫向掃視鏡頭，機台螢幕自發光交織，塑膠機殼與按鈕材質，複合霓虹色調，懷舊賽博渲染，電子音效光波視覺化"},{"style":"科幻","text":"{input}，恆星毀滅武器發射構圖，超廣角末日鏡頭，武器充能刺眼強光，重型裝甲炮管材質，白熾能量色調，災難級渲染規格，衝擊波環狀擴散"},{"style":"科技感","text":"{input}，人造肌肉纖維特寫，材料科學微距鏡頭，偏振光顯微照明，仿生纖維束與電活性聚合物材質，肌理質感色調，材料科學渲染，收縮運動軌跡可視化"},{"style":"賽博龐克","text":"{input}，霓虹計程車招呼站，車流動態鏡頭，車燈軌跡與招牌交錯光源，濕滑路面反射材質，飽和撞色夜景渲染，都市寫實質感，長曝光光軌效果"},{"style":"科幻","text":"{input}，人工智能覺醒瞬間，特寫抽象鏡頭，意識覺醒的漸亮光效，數位神經網絡材質，冷暖交替色調，數位覺醒渲染，思維節點連接光紋"},{"style":"科技感","text":"{input}，太空農場垂直栽培構圖，內部俯視鏡頭，全光譜植物生長燈，透明栽培艙與水培系統材質，紫粉生長光色調，生態科技渲染，養分循環管路特寫"},{"style":"寫實攝影","text":"{input}，紀實人像構圖，85mm 人像定焦鏡頭，自然窗光柔和側打，肌膚紋理與布料材質細膩呈現，中性膚色色調，專業人像攝影品質，淺景深虛化背景"},{"style":"寫實攝影","text":"{input}，街頭抓拍構圖，35mm 街拍鏡頭，正午硬光投射銳利陰影，柏油路面與磚牆材質，寫實城市色調，紀實攝影顆粒質感，決定性瞬間動態"},{"style":"寫實攝影","text":"{input}，自然風光全景構圖，超廣角風景鏡頭，黃金時刻暖金色斜射光，岩石與植被紋理材質，暖調自然色階，風光攝影級動態範圍，雲霧繚繞層次"},{"style":"寫實攝影","text":"{input}，美食特寫構圖，微距美食鏡頭，柔光箱側逆光勾勒質感，食材光澤與蒸氣材質，暖黃誘人色調，商業美食攝影品質，熱氣蒸騰細節"},{"style":"寫實攝影","text":"{input}，野生動物生態構圖，超長焦望遠鏡頭，自然晨光低角度照射，皮毛羽翼紋理材質，自然棲地色調，國家地理級渲染精度，動態捕捉瞬間"},{"style":"寫實攝影","text":"{input}，建築幾何構圖，移軸鏡頭校正透視，正午高對比日光，清水混凝土與玻璃帷幕材質，冷灰極簡色調，建築攝影級精準度，線條幾何張力"},{"style":"寫實攝影","text":"{input}，市場人文紀實構圖，紀實報導鏡頭，自然散射環境光，蔬果攤位與竹編材質，飽和生活色調，人文紀實攝影質感，市井生活氣息"},{"style":"寫實攝影","text":"{input}，海濱日落全景構圖，寬幅風景鏡頭，夕陽逆光剪影效果，沙灘礁石與海水材質，橙紫漸層天空色調，風景攝影級層次，海浪動態軌跡"},{"style":"寫實攝影","text":"{input}，工匠手作特寫構圖，微距工藝鏡頭，工作燈定向側光，木料與工具金屬材質，溫暖工坊色調，紀實工藝攝影質感，木屑飛揚細節"},{"style":"寫實攝影","text":"{input}，雪景森林構圖，中焦風景鏡頭，冬日柔和漫射光，積雪與樹皮紋理材質，冷調藍白色階，冬季攝影級質感，霧氣呼吸可見"},{"style":"寫實攝影","text":"{input}，老城巷弄構圖，35mm 紀實街拍鏡頭，午後斜射光影對比，斑駁牆面與木門材質，懷舊暖褐色調，紀實人文攝影質感，時光沉澱痕跡"},{"style":"寫實攝影","text":"{input}，運動瞬間捕捉構圖，高速快門長焦鏡頭，體育場強光聚焦，肌肉汗水與運動服材質，高對比動感色調，體育攝影級凍結瞬間，汗珠飛濺軌跡"},{"style":"寫實攝影","text":"{input}，花卉微距構圖，微距特寫鏡頭，柔和逆光穿透花瓣，花瓣紋理與露珠材質，飽和自然色調，植物攝影級細節，露珠折射光斑"},{"style":"寫實攝影","text":"{input}，咖啡館日常構圖，50mm 生活鏡頭，窗邊自然光線，木質桌面與陶瓷杯材質，溫暖大地色調，生活紀實攝影質感，蒸氣裊裊細節"},{"style":"寫實攝影","text":"{input}，山巒雲海全景構圖，超廣角航拍鏡頭，日出時分金色透射光，山脊岩層與雲層材質，粉金漸層色調，風光攝影級壯闊感，雲海翻湧流動"},{"style":"奇幻藝術","text":"{input}，史詩奇幻場景構圖，電影感廣角鏡頭，魔法光源交織自然光，古老石材與魔法符文材質，深邃翡翠與金色調，概念藝術級渲染，魔法粒子飄散"},{"style":"奇幻藝術","text":"{input}，精靈森林秘境構圖，仰角森林鏡頭，透葉灑落的柔和光斑，古樹苔蘚與發光植物材質，翠綠與螢光色調，奇幻插畫級渲染，螢火蟲光點飛舞"},{"style":"奇幻藝術","text":"{input}，龍族巢穴構圖，低角度威嚴鏡頭，火光與寶藏反光交織，鱗片與黃金材質，暗紅與金光色調，史詩奇幻渲染，火焰吐息軌跡"},{"style":"奇幻藝術","text":"{input}，魔法學院圖書館構圖，縱深走廊鏡頭，漂浮燭光柔和照明，古老羊皮紙與木質書架材質，暖褐魔幻色調，奇幻插畫渲染，書頁飄浮特效"},{"style":"奇幻藝術","text":"{input}，浮空島嶼奇景構圖，超廣角天空鏡頭，雲隙灑落的神聖光束，懸浮岩石與瀑布材質，天藍與翠綠色調，奇幻概念渲染，水流懸空飄落"},{"style":"奇幻藝術","text":"{input}，古老神殿遺跡構圖，仰視莊嚴鏡頭，神聖光柱穿透穹頂，風化石雕與金屬鑲嵌材質，金褐神聖色調，史詩級渲染精度，塵埃光柱氛圍"},{"style":"奇幻藝術","text":"{input}，冰霜女王城堡構圖，對稱宮廷鏡頭，極光冷光源照明，冰晶與雪花結構材質，冰藍紫色調，奇幻插畫渲染，冰霧繚繞飄散"},{"style":"奇幻藝術","text":"{input}，深淵魔物巢穴構圖，低角度壓迫鏡頭，詭異綠光源滲透，腐蝕岩壁與觸手材質，暗綠病態色調，恐怖奇幻渲染，黏液滴落軌跡"},{"style":"奇幻藝術","text":"{input}，仙境花園秘境構圖，柔焦夢幻鏡頭，柔和粉彩漫射光，花瓣與露珠晶瑩材質，粉紫夢幻色調，童話插畫渲染，花瓣隨風飄散"},{"style":"奇幻藝術","text":"{input}，戰場史詩構圖，寬幅戰爭鏡頭，硝煙中的破曉曙光，鎧甲與旌旗材質，鐵灰與血紅色調，史詩戰爭渲染，塵土飛揚戰塵"},{"style":"奇幻藝術","text":"{input}，海底王國奇境構圖，水下環繞鏡頭，透光水波柔和光影，珊瑚與珍珠材質，深邃海藍色調，奇幻水下渲染，氣泡上升軌跡"},{"style":"奇幻藝術","text":"{input}，暗黑法師塔構圖，仰角詭譎鏡頭，紫黑魔法能量光源，黑曜石與鎖鏈材質，暗紫詭異色調，黑暗奇幻渲染，能量漩渦扭曲"},{"style":"奇幻藝術","text":"{input}，鳳凰重生瞬間構圖，中心爆發鏡頭，烈焰自發光效果，火焰羽翼與灰燼材質，橙紅金焰色調，神話奇幻渲染，火羽飄散軌跡"},{"style":"奇幻藝術","text":"{input}，巨人族部落構圖，超低角度仰視鏡頭，篝火與夕陽交織光源，粗獷獸皮與巨石材質，赭紅蠻荒色調，奇幻史詩渲染，煙霧繚繞升騰"},{"style":"奇幻藝術","text":"{input}，時間裂縫奇景構圖，抽象扭曲鏡頭，過去未來交錯光效，破碎時鐘與星塵材質，金藍交錯色調，超現實奇幻渲染，時間碎片飄浮"},{"style":"復古膠片","text":"{input}，膠片復古構圖，35mm 底片相機鏡頭，柔和自然光線帶顆粒感，做舊紙張與皮革材質，褪色暖橙色調，柯達膠卷質感渲染，光暈漏光效果"},{"style":"水彩藝術","text":"{input}，水彩畫意構圖，寬筆觸繪畫視角，柔和渲染光影過渡，紙張紋理與顏料暈染材質，柔和粉彩色調，手繪水彩渲染，色彩自然流動暈染"},{"style":"療癒插畫","text":"{input}，溫馨療癒插畫構圖，柔焦生活鏡頭，午後暖陽漫射光，毛絨質感與棉布材質，奶油暖白色調，治癒系插畫渲染，光塵浮動氛圍"},{"style":"極簡主義","text":"{input}，極簡幾何構圖，正面平視鏡頭，均勻無陰影柔光，啞光塗料與清水泥材質，單色極簡色調，包浩斯風格渲染，負空間留白運用"},{"style":"蒸氣波","text":"{input}，蒸氣波復古未來構圖，對稱網格鏡頭，霓虹格柵漸層光，大理石雕像與玻璃材質，粉紫青綠色調，蒸氣波美學渲染，故障掃描線效果"},{"style":"油畫藝術","text":"{input}，古典油畫構圖，倫勃朗式布光鏡頭，明暗對比戲劇性光源，厚重油彩肌理材質，深棕暗金色調，古典油畫渲染，筆觸肌理質感"},{"style":"剪紙藝術","text":"{input}，剪紙藝術構圖，平面疊層鏡頭，背光透射層次光影，彩色紙張與鏤空材質，繽紛紙藝色調，立體剪紙渲染，紙張陰影層次"},{"style":"低多邊形","text":"{input}，低多邊形幾何構圖，等角視角鏡頭，平面色塊漸層光，切面幾何材質，鮮豔色塊漸層色調，低多邊形遊戲渲染，幾何切面反光"},{"style":"黑白經典","text":"{input}，黑白經典攝影構圖，中焦人文鏡頭，強烈明暗對比光，質感豐富的灰階材質，純粹黑白灰色調，經典銀鹽底片渲染，戲劇性陰影層次"},{"style":"手繪國畫","text":"{input}，水墨畫意構圖，留白寫意視角，墨色濃淡自然光韻，宣紙與墨韻材質，黑白灰墨色調，傳統水墨渲染，墨韻暈染留白"},{"style":"像素藝術","text":"{input}，像素藝術構圖，正交等角鏡頭，色塊硬邊光影，像素網格材質，復古遊戲機色調，8-bit 像素渲染，網格邊緣鋸齒質感"},{"style":"恐怖驚悚","text":"{input}，驚悚氛圍構圖，低角度壓迫鏡頭，單一詭異冷光源，腐朽木材與鏽蝕鐵鏈材質，陰冷暗綠色調，恐怖電影級渲染，陰影蠕動氛圍"},{"style":"夢核美學","text":"{input}，夢核美學構圖，模糊懷舊鏡頭，過曝柔光暈染效果，老舊地毯與壁紙材質，褪色粉黃色調，夢核濾鏡渲染，畫面顆粒噪點"},{"style":"紙雕立體","text":"{input}，紙雕立體構圖，斜角層次鏡頭，側向投影光影層次，卡紙與立體摺疊材質，柔和粉彩紙色調，立體紙藝渲染，層次陰影堆疊"},{"style":"太空藝術","text":"{input}，太空藝術插畫構圖，天文望遠鏡視角，星雲自發光效果，宇宙塵埃與星體材質，深邃紫藍星空色調，天文藝術渲染，星塵粒子瀰漫"}];
+  const VIDEO_TEMPLATES = [{"style":"賽博龐克","text":"{input}，開場空拍緩緩下降至街道，運鏡由遠景推近至中景，霓虹燈牌隨鏡頭閃爍流動，環境音夾雜合成器低頻與雨聲，緊張懸疑情緒，冷紫暖橙對比色調，電影級 24fps 質感，濕潤路面反光跟隨鏡頭移動"},{"style":"科幻","text":"{input}，太空艙內固定機位開場，運鏡緩慢橫移展現全景，警示燈規律閃爍節奏，低頻引擎嗡鳴混合金屬碰撞音效，孤獨疏離情緒，冷藍工業色調，IMAX 級動態範圍，浮塵粒子隨氣流飄動"},{"style":"賽博龐克","text":"{input}，俯視都市全景緩緩上升運鏡，鏡頭從空中拉遠展現峽谷般高樓，全息廣告音效與城市噪音交織，宏偉壓迫情緒，青橙互補色調，好萊塢大片級渲染，車流光軌隨時間流逝拉長"},{"style":"科技感","text":"{input}，產品特寫旋轉展示運鏡，360度環繞鏡頭緩慢轉動，柔和電子音效搭配環境白噪音，冷靜精確情緒，科技藍白色調，商業廣告級畫質，表面反光隨轉動角度變化"},{"style":"賽博龐克","text":"{input}，手持晃動鏡頭跟拍潛入場景，運鏡緊跟隨角色快速移動，急促呼吸聲混合電子雜訊，緊張刺激情緒，暗綠洋紅色調，動作驚悚級渲染，螢幕故障閃爍隨劇情節奏"},{"style":"科幻","text":"{input}，遺跡發現長鏡頭運鏡，攝影機緩慢推進穿越迷霧，空靈合成器音樂漸強，神秘敬畏情緒，紫金漸層色調，史詩級電影質感，能量粒子隨鏡頭逼近漸密"},{"style":"科技感","text":"{input}，座艙內部第一人稱視角運鏡，鏡頭隨頭部轉動自然搖擺，柔和介面提示音效，沉浸放鬆情緒，暖白科技色調，VR級沉浸渲染，全息介面隨視線焦點變化"},{"style":"賽博龐克","text":"{input}，雨夜小巷穿越運鏡，攝影機低角度快速推軌前進，雨聲與遠處爵士樂交織，孤獨浪漫情緒，青粉高飽和色調，黑色電影級渲染，水花隨腳步飛濺"},{"style":"科幻","text":"{input}，艦橋戰鬥開場俯視運鏡，鏡頭從指揮台緩緩拉高，警報聲與指令對話交錯，緊迫決斷情緒，深藍銀灰色調，太空歌劇級渲染，全息星圖隨戰術推演旋轉"},{"style":"科技感","text":"{input}，運算核心啟動特寫推進運鏡，鏡頭穿越晶格結構深入核心，脈衝電子音效逐漸密集，興奮期待情緒，靛藍科技色調，微觀科幻級渲染，數據流隨運算負載加速閃爍"},{"style":"賽博龐克","text":"{input}，天台俯瞰城市日落轉夜運鏡，長時間縮時攝影展現光影變遷，環境音由喧囂漸轉寧靜，沉思孤寂情緒，煙燻橙紫色調，時間縮影級渲染，霓虹逐漸點亮城市天際線"},{"style":"科幻","text":"{input}，荒漠遺跡雙月夜景運鏡，穩定器橫移展現壯闊全景，風聲呼嘯與遠古回音，蒼涼史詩情緒，赭紅冰藍色調，大衛連式渲染，沙塵隨風勢流動軌跡"},{"style":"科技感","text":"{input}，機器人組裝過程縮時運鏡，固定機位延時攝影記錄組裝，工業機械音效節奏分明，精密專注情緒，銀白中性色調，工業紀錄片級渲染，機械臂精準運動軌跡"},{"style":"賽博龐克","text":"{input}，義體診所手術過程運鏡，特寫鏡頭緩慢推進手術細節，手術器械聲混合心跳監測音，緊繃專業情緒，血紅病態綠色調，寫實醫療劇渲染，蒸氣消毒霧氣繚繞升騰"},{"style":"科幻","text":"{input}，蟲洞穿越瞬間運鏡，鏡頭高速穿梭扭曲時空隧道，超現實音效漸變扭曲，暈眩震撼情緒，紫藍漸層色調，諾蘭式時空渲染，光線隨穿越軌跡彎曲拖曳"},{"style":"科技感","text":"{input}，晶圓製造產線俯視運鏡，穩定橫向移動展示生產流程，潔淨室環境音低鳴，精確冷靜情緒，淺藍白色調，工業4.0紀錄渲染，機械手臂協同作業軌跡"},{"style":"賽博龐克","text":"{input}，地鐵站台夜間人潮運鏡，鏡頭隨列車進站橫向跟拍，報站廣播與車輪摩擦音，疏離都市情緒，暗紫螢光綠色調，賽博紀實級渲染，車廂燈光流動殘影拖曳"},{"style":"科幻","text":"{input}，戴森球建造工地縮時運鏡，超遠景延時記錄建造進度，太空工程音效與靜默交替，宏偉野心情緒，金黃深空黑色調，天文工程級渲染，太陽能板隨軌道緩慢展開"},{"style":"科技感","text":"{input}，腦機介面連接瞬間運鏡，微距特寫捕捉神經訊號流動，電子脈衝音效同步視覺化，未來共感情緒，冷靛藍色調，醫療科幻級渲染，神經訊號隨思維活動閃爍"},{"style":"賽博龐克","text":"{input}，屋頂追逐戰動態運鏡，手持跟拍配合快速搖鏡切換，引擎轟鳴與槍聲交錯，腎上腺素飆升情緒，冷藍暖橙對比色調，動作大片級渲染，探照燈光束隨追逐路徑掃射"},{"style":"科幻","text":"{input}，艦隊集結壯闊運鏡，超廣角緩慢橫移展現艦隊規模，引擎音效層層疊加，磅礴壯麗情緒，深邃靛藍色調，星際史詩級渲染，曲速光紋隨艦隊加速拖曳"},{"style":"科技感","text":"{input}，全息會議互動運鏡，環繞鏡頭捕捉投影互動細節，空氣成像音效清脆，未來協作情緒，透明淺藍色調，未來辦公概念渲染，數據粒子隨手勢互動聚散"},{"style":"賽博龐克","text":"{input}，黑市交易緊張對峙運鏡，正反打鏡頭交替捕捉神情，低語對話與環境雜訊，猜忌不安情緒，深紅病態黃色調，黑色犯罪片渲染，煙霧隨對話節奏緩慢飄散"},{"style":"科幻","text":"{input}，反重力城市穿梭運鏡，第一人稱視角展現懸浮建築間穿梭，磁浮氣流聲呼嘯而過，自由飛翔情緒，銀白天藍色調，未來建築概念渲染，能量場漣漪隨穿梭路徑擴散"},{"style":"科技感","text":"{input}，仿生義肢測試運鏡，特寫捕捉關節運動細節，精密機械聲清脆分明，希望重生情緒，暖銅冷鋼對比色調，醫療科技紀實渲染，機械關節隨動作流暢運動"},{"style":"賽博龐克","text":"{input}，霓虹麻將館夜生活運鏡，横移鏡頭掃過各桌牌局，麻將碰撞聲與人聲喧鬧，市井煙火情緒，復古霓虹撞色調，寫實市井渲染，煙霧與燈光隨人聲流動交織"},{"style":"科幻","text":"{input}，行星護盾激活瞬間運鏡，超廣角捕捉護盾展開全貌，能量充能音效逐漸增強，防禦決心情緒，藍綠能量色調，災難特效級渲染，護盾波紋隨衝擊力度擴散"},{"style":"科技感","text":"{input}，奈米機器人集群運作運鏡，顯微鏡頭捕捉微觀運動，高頻震動音效細膩層次，精密未來情緒，深藍螢光色調，科學可視化渲染，粒子群聚隨任務指令重組"},{"style":"賽博龐克","text":"{input}，高架橋貧民窟晨昏運鏡，縮時記錄光影變化與人潮流動，市井雜音漸強漸弱，生存韌性情緒，灰褐病態綠色調，紀實社會渲染，塵埃光柱隨時間推移移動"},{"style":"科幻","text":"{input}，母艦艙門開啟壯闊運鏡，仰角固定鏡頭捕捉艙門緩開，液壓機構聲與強光同步，震撼期待情緒，冷白刺眼色調，視效大片級渲染，蒸氣噴發隨開啟角度增強"},{"style":"科技感","text":"{input}，智慧城市數據流運鏡，鳥瞰俯視展現數據可視化脈動，城市環境音混合數據提示音，效率有序情緒，藍紫科技色調，智慧城市渲染，數據流隨交通模式即時變化"},{"style":"賽博龐克","text":"{input}，天橋人潮夜景橫移運鏡，望遠鏡頭壓縮展現人流密度，廣告音效與人聲交織，都市孤獨情緒，霓虹反射濕潤色調，街拍紀實渲染，雨滴軌跡隨行人步伐濺起"},{"style":"科幻","text":"{input}，克隆培養過程運鏡，正面固定鏡頭記錄培養進程，培養液循環聲規律運作，倫理反思情緒，冷綠螢光色調，生物科幻渲染，氣泡上升隨培養週期規律浮現"},{"style":"科技感","text":"{input}，光子通訊塔訊號傳輸運鏡，仰視延時展現訊號脈衝，電磁波音效視覺化呈現，連結未來情緒，銀灰科技色調，工程紀實渲染，訊號波紋隨傳輸速率擴散"},{"style":"賽博龐克","text":"{input}，改裝機車夜間追逐運鏡，低速跟拍鏡頭捕捉高速動態，引擎轟鳴與霓虹閃爍同步，速度激情情緒，深藍暖黃對比色調，動作片級渲染，速度殘影隨車速拉長拖曳"},{"style":"科幻","text":"{input}，太空電梯運行縮時運鏡，仰望透視展現纜繩延伸至天際，機械運行聲規律持續，工程奇蹟情緒，晨昏漸變色調，建築奇觀渲染，雲層穿透隨電梯上升逐漸清晰"},{"style":"科技感","text":"{input}，柔性顯示屏生產運鏡，俯視生產線展現自動化流程，機械運作音效節奏分明，精密製造情緒，純淨白藍色調，工業4.0渲染，機械手臂協同運動流暢銜接"},{"style":"賽博龐克","text":"{input}，酸雨招牌破損運鏡，仰角雨中緩慢橫移，雨聲與電流雜訊交織，末日蕭條情緒，酸性綠病態紫色調，末日寫實渲染，酸霧隨雨勢瀰漫加濃"},{"style":"科幻","text":"{input}，人工智能覺醒過程運鏡，抽象特寫捕捉意識形成瞬間，數位音效由混沌轉為清晰，覺醒震撼情緒，靛藍紫漸層色調，數位藝術渲染，意識流光紋隨思維演化蔓延"},{"style":"科技感","text":"{input}，量子加密終端運作運鏡，桌面產品鏡頭緩慢環繞，量子運算音效細膩層次，安全信賴情緒，深空灰科技色調，工業設計渲染，量子態光點隨運算隨機閃爍"},{"style":"賽博龐克","text":"{input}，地下市場交易運鏡，紀實潛入鏡頭捕捉緊張氛圍，環境雜音與低語交錯，危險刺激情緒，暗調撞色渲染，紀實顆粒質感，煙味氛圍隨交易進行加濃"},{"style":"科幻","text":"{input}，行星貨運站作業運鏡，工業廣角展現繁忙作業場景，起重機械聲規律運作，繁忙有序情緒，工業藍灰色調，硬派科幻渲染，蒸氣排放隨作業節奏噴發"},{"style":"科技感","text":"{input}，仿生眼球校準運鏡，醫療微距捕捉校準過程，感應器提示音清脆規律，精密信任情緒，冷藍醫療色調，生物科技渲染，虹膜掃描光紋隨校準進度變化"},{"style":"賽博龐克","text":"{input}，霓虹拉麵攤夜間運鏡，低角度橫移捕捉市井生活，蒸氣聲與人聲交織熱鬧，溫暖煙火情緒，暖橙冷藍撞色渲染，街頭紀實質感，熱氣隨烹煮節奏起伏飄升"},{"style":"科幻","text":"{input}，星際傳送門開啟運鏡，中心爆發式鏡頭捕捉能量展開，時空扭曲音效震撼強烈，未知冒險情緒，紫藍能量色調，特效大片渲染，時空裂縫隨開啟過程擴大"},{"style":"科技感","text":"{input}，自動化倉儲作業運鏡，俯視工廠展現機器人協同運作，傳送帶運轉聲規律持續，高效流暢情緒，工業橙灰色調，物流科技渲染，路徑規劃光跡隨任務即時更新"},{"style":"賽博龐克","text":"{input}，天台違建夜景運鏡，斜角紀實橫移展現雜亂生活痕跡，接電雜訊與生活聲響交織，堅韌生存情緒，破敗霓虹撞色調，寫實貧民區渲染，蒸氣管線隨溫差凝結排放"},{"style":"科幻","text":"{input}，深空探測器登陸運鏡，遠景航拍捕捉降落全過程，降落引擎聲逐漸靜止，探索使命情緒，橙紅陌生色調，NASA紀實級渲染，塵土揚起隨降落衝擊逐漸沉降"},{"style":"科技感","text":"{input}，生物晶片植入手術運鏡，手術室俯視捕捉精密操作，精密器械聲與監測音交織，信任期待情緒，無菌冷白色調，精密外科渲染，顯微器械反光隨操作角度變化"},{"style":"賽博龐克","text":"{input}，霓虹電玩街機廳運鏡，橫向掃視捕捉多台機台同步運作，電子音效層層疊加交織，懷舊興奮情緒，複合霓虹色調，懷舊賽博渲染，電子音波隨遊戲節奏視覺化"},{"style":"科幻","text":"{input}，恆星毀滅武器充能運鏡，超廣角末日鏡頭捕捉充能過程，能量充能聲逐漸尖銳，恐懼震懾情緒，白熾能量色調，災難特效渲染，衝擊波隨發射瞬間環狀擴散"},{"style":"科技感","text":"{input}，人造肌肉纖維測試運鏡，材料科學微距捕捉收縮過程，纖維運作聲細膩清晰，精密突破情緒，肌理質感色調，材料科學渲染，收縮運動軌跡隨電流強度變化"},{"style":"賽博龐克","text":"{input}，霓虹計程車招呼夜景運鏡，車流動態長曝光展現光軌，喇叭聲與引擎聲交織繁忙，都市節奏情緒，飽和撞色夜景渲染，都市寫實質感，長曝光光軌隨車流密度增加"},{"style":"科幻","text":"{input}，人工智能思維具象運鏡，特寫抽象捕捉思維節點連接，數位音效由簡至繁演變，智慧綻放情緒，冷暖交替色調，數位覺醒渲染，思維節點連接光紋隨學習過程增生"},{"style":"科技感","text":"{input}，太空農場垂直栽培運鏡，內部俯視展現全自動栽培流程，灌溉系統聲規律運作，生機盎然情緒，紫粉生長光色調，生態科技渲染，養分循環管路隨生長週期脈動"},{"style":"寫實紀錄","text":"{input}，人像紀錄開場特寫運鏡，鏡頭緩慢推進捕捉表情變化，環境音自然收錄呼吸與衣物摩擦，真摯溫暖情緒，中性膚色色調，紀實人像級渲染，自然光影隨時間流轉變化"},{"style":"寫實紀錄","text":"{input}，街頭紀實跟拍運鏡，手持鏡頭自然跟隨人物移動，環境噪音真實收錄車流人聲，日常真實情緒，寫實城市色調，紀實顆粒質感渲染，光影隨街道轉角自然變化"},{"style":"寫實紀錄","text":"{input}，自然風光縮時運鏡，固定機位延時攝影記錄天光變化，風聲與自然音效交織，寧靜壯闊情緒，暖調自然色階，風光紀錄片級渲染，雲霧隨氣流緩慢流動"},{"style":"寫實紀錄","text":"{input}，美食製作過程運鏡，微距鏡頭捕捉烹飪細節，鍋鏟碰撞聲與油脂爆裂音，誘人期待情緒，暖黃誘人色調，美食紀錄片渲染，蒸氣隨火候起伏飄升"},{"style":"寫實紀錄","text":"{input}，野生動物生態運鏡，望遠鏡頭耐心捕捉自然行為，環境音混合鳥鳴與風聲，敬畏寧靜情緒，自然棲地色調，國家地理級渲染，動態捕捉隨動物移動自然跟隨"},{"style":"寫實紀錄","text":"{input}，建築空間漫遊運鏡，穩定器緩慢移動展現空間層次，環境回聲清晰收錄，理性冷靜情緒，冷灰極簡色調，建築紀錄片渲染，光影隨時段變化流轉"},{"style":"寫實紀錄","text":"{input}，市場人文紀實運鏡，跟拍鏡頭捕捉買賣互動瞬間，人聲鼎沸環境音真實收錄，熱鬧生活情緒，飽和生活色調，人文紀實級渲染，市井氣息隨鏡頭移動撲面而來"},{"style":"寫實紀錄","text":"{input}，海濱日落縮時運鏡，寬幅固定延時記錄天色漸變，海浪聲規律起伏收錄，平靜遼闊情緒，橙紫漸層色調，風景紀錄片渲染，海浪隨潮汐節奏起伏拍打"},{"style":"寫實紀錄","text":"{input}，工匠手作過程運鏡，微距鏡頭專注捕捉手部動作，工具敲擊聲清脆規律，專注沉浸情緒，溫暖工坊色調，紀實工藝渲染，木屑隨鑿刻節奏飛揚"},{"style":"寫實紀錄","text":"{input}，雪景森林漫步運鏡，中焦跟拍鏡頭穿越林間，積雪踩踏聲與寂靜交織，寧靜孤獨情緒，冷調藍白色階，冬季紀錄片渲染，霧氣隨呼吸節奏可見"},{"style":"寫實紀錄","text":"{input}，老城巷弄漫遊運鏡，35mm 跟拍展現生活痕跡，市井雜音真實環繞收錄，懷舊溫馨情緒，懷舊暖褐色調，紀實人文渲染，時光痕跡隨光影移動浮現"},{"style":"寫實紀錄","text":"{input}，運動競技瞬間運鏡，高速跟拍捕捉肌肉爆發，觀眾歡呼與喘息聲交織，激昂拼搏情緒，高對比動感色調，體育紀錄片渲染，汗珠隨動作幅度飛濺"},{"style":"寫實紀錄","text":"{input}，花卉綻放縮時運鏡，微距延時記錄開花過程，靜謐環境音襯托生長，生命綻放情緒，飽和自然色調，植物紀錄片渲染，露珠隨溫度變化緩慢滑落"},{"style":"寫實紀錄","text":"{input}，咖啡館日常運鏡，50mm 固定鏡頭捕捉生活片刻，環境談話與器皿碰撞聲，溫暖悠閒情緒，溫暖大地色調，生活紀實渲染，蒸氣隨沖泡過程裊裊升起"},{"style":"寫實紀錄","text":"{input}，山巒雲海縮時運鏡，超廣角延時記錄雲海翻湧，山風呼嘯聲環繞收錄，壯闊震撼情緒，粉金漸層色調，風光紀錄片渲染，雲海隨氣流變化持續翻湧"},{"style":"奇幻史詩","text":"{input}，史詩奇幻開場運鏡，電影級廣角緩慢推進展現全貌，魔法音效與自然環境音交織，敬畏震撼情緒，深邃翡翠金色調，概念電影渲染，魔法粒子隨鏡頭移動飄散聚集"},{"style":"奇幻史詩","text":"{input}，精靈森林秘境運鏡，仰角穿梭鏡頭捕捉光斑流轉，風鈴般空靈音效環繞，寧靜神秘情緒，翠綠螢光色調，奇幻電影渲染，螢火蟲光點隨鏡頭移動飛舞聚散"},{"style":"奇幻史詩","text":"{input}，龍族現身壯闊運鏡，低角度威嚴鏡頭捕捉巨龍動態，低吼咆哮震撼音效，恐懼敬畏情緒，暗紅金光色調，史詩奇幻渲染，火焰吐息隨咆哮節奏噴發蔓延"},{"style":"奇幻史詩","text":"{input}，魔法學院漫遊運鏡，縱深穩定器移動展現藏書空間，翻書聲與魔法低語交織，求知神秘情緒，暖褐魔幻色調，奇幻電影渲染，書頁隨魔法波動自動翻飛"},{"style":"奇幻史詩","text":"{input}，浮空島嶼縱覽運鏡，超廣角空拍展現懸浮奇景，風聲呼嘯與瀑布轟鳴交織，自由壯麗情緒，天藍翠綠色調，奇幻概念電影渲染，水流隨島嶼漂浮軌跡懸空飄落"},{"style":"奇幻史詩","text":"{input}，古老神殿探索運鏡，仰視莊嚴推進展現神聖穹頂，回音空靈與風聲交織，神聖莊嚴情緒，金褐神聖色調，史詩電影級渲染，塵埃光柱隨探索深入逐漸清晰"},{"style":"奇幻史詩","text":"{input}，冰霜城堡巡遊運鏡，對稱宮廷緩慢橫移展現冰晶宮殿，寒風呼嘯與冰裂聲交織，威嚴冷冽情緒，冰藍紫色調，奇幻電影渲染，冰霧隨溫差變化持續繚繞"},{"style":"奇幻史詩","text":"{input}，深淵魔物覺醒運鏡，低角度壓迫推進捕捉魔物甦醒，詭異低鳴逐漸增強，恐怖壓迫情緒，暗綠病態色調，恐怖奇幻渲染，黏液隨甦醒動作滴落蔓延"},{"style":"奇幻史詩","text":"{input}，仙境花園漫遊運鏡，柔焦夢幻橫移展現花海全景，微風輕拂與鳥語交織，寧靜浪漫情緒，粉紫夢幻色調，童話電影渲染，花瓣隨微風軌跡飄散飛舞"},{"style":"奇幻史詩","text":"{input}，戰場史詩開戰運鏡，寬幅戰爭鏡頭捕捉兩軍對峙，戰鼓與吶喊聲交織震撼，悲壯決絕情緒，鐵灰血紅色調，史詩戰爭電影渲染，塵土隨衝鋒節奏飛揚瀰漫"},{"style":"奇幻史詩","text":"{input}，海底王國巡遊運鏡，水下環繞穩定移動展現宮殿全景，水流聲與生物鳴叫交織，神秘寧靜情緒，深邃海藍色調，奇幻水下電影渲染，氣泡隨水流方向持續上升"},{"style":"奇幻史詩","text":"{input}，暗黑法師施法運鏡，仰角詭譎推進捕捉能量凝聚，詭異低語與能量嗡鳴交織，危險詭譎情緒，暗紫詭異色調，黑暗奇幻電影渲染，能量漩渦隨施法進度扭曲加劇"},{"style":"奇幻史詩","text":"{input}，鳳凰重生瞬間運鏡，中心爆發式鏡頭捕捉烈焰綻放，鳳鳴與火焰爆裂聲交織，重生震撼情緒，橙紅金焰色調，神話奇幻電影渲染，火羽隨重生過程持續飄散蔓延"},{"style":"奇幻史詩","text":"{input}，巨人部落生活運鏡，超低角度仰視橫移展現部落全貌，篝火劈啪與部落歌謠交織，蠻荒溫暖情緒，赭紅蠻荒色調，奇幻史詩電影渲染，煙霧隨篝火燃燒持續升騰"},{"style":"奇幻史詩","text":"{input}，時間裂縫展開運鏡，抽象扭曲鏡頭捕捉時空交錯，時鐘滴答與空間扭曲音效交織，錯亂震撼情緒，金藍交錯色調，超現實奇幻電影渲染，時間碎片隨裂縫擴張持續飄浮"},{"style":"復古膠片","text":"{input}，膠片復古運鏡開場，35mm 底片手持鏡頭自然晃動，環境音帶有底片時代雜訊質感，懷舊溫馨情緒，褪色暖橙色調，柯達膠卷質感渲染，光暈漏光隨光源角度變化閃現"},{"style":"水墨動畫","text":"{input}，水墨畫意展開運鏡，寬筆觸渲染鏡頭緩慢暈染成形，古箏配樂空靈悠遠，寫意寧靜情緒，柔和粉彩色調，手繪水墨動畫渲染，墨色隨敘事節奏自然流動暈染"},{"style":"療癒插畫","text":"{input}，溫馨療癒生活運鏡，柔焦固定鏡頭捕捉日常片刻，輕柔配樂與環境白噪音交織，治癒平靜情緒，奶油暖白色調，治癒系動畫渲染，光塵隨陽光角度緩慢浮動"},{"style":"極簡主義","text":"{input}，極簡幾何律動運鏡，正面平視鏡頭捕捉形體變化，極簡電子音效節奏分明，冷靜理性情緒，單色極簡色調，包浩斯動態渲染，負空間隨構圖變化持續留白呼吸"},{"style":"蒸氣波","text":"{input}，蒸氣波美學展開運鏡，對稱網格緩慢橫移展現漸層空間，合成器音樂復古律動，迷幻懷舊情緒，粉紫青綠色調，蒸氣波美學動態渲染，故障掃描線隨節奏頻率閃現"},{"style":"油畫動態","text":"{input}，古典油畫意境運鏡，倫勃朗式布光緩慢推進捕捉光影，古典弦樂配樂莊重典雅，深沉典雅情緒，深棕暗金色調，古典油畫動態渲染，筆觸肌理隨光線角度微妙變化"},{"style":"剪紙動畫","text":"{input}，剪紙藝術層次運鏡，平面疊層鏡頭展現紙藝深度，紙張摩擦音效清脆輕巧，童趣溫馨情緒，繽紛紙藝色調，立體剪紙動畫渲染，紙張陰影隨層次移動自然變化"},{"style":"低多邊形","text":"{input}，低多邊形律動運鏡，等角視角緩慢旋轉展現幾何美感，電子音效清脆規律，簡潔現代情緒，鮮豔色塊漸層色調，低多邊形遊戲動態渲染，幾何切面隨轉動角度反光閃爍"},{"style":"黑白經典","text":"{input}，黑白經典敘事運鏡，中焦人文推進捕捉情感瞬間，環境音簡潔純粹收錄，深沉懷舊情緒，純粹黑白灰色調，經典電影渲染，戲劇性陰影隨敘事節奏加深變化"},{"style":"手繪動畫","text":"{input}，手繪動畫展開運鏡，留白寫意鏡頭捕捉筆觸成形，傳統樂器配樂悠揚典雅，詩意寧靜情緒，黑白灰墨色調，傳統水墨動畫渲染，墨韻隨畫面推進暈染擴散留白"},{"style":"像素動畫","text":"{input}，像素藝術律動運鏡，正交等角固定捕捉角色動態，8-bit 電子音效復古規律，懷舊興奮情緒，復古遊戲機色調，8-bit 像素動態渲染，網格邊緣隨動作幀率鋸齒跳動"},{"style":"恐怖懸疑","text":"{input}，驚悚氛圍營造運鏡，低角度壓迫緩慢推進逼近，寂靜中突然的音效驚嚇，恐懼緊繃情緒，陰冷暗綠色調，恐怖電影級渲染，陰影隨鏡頭逼近蠕動加深"},{"style":"夢核美學","text":"{input}，夢核美學漂浮運鏡，模糊懷舊鏡頭緩慢漂移穿梭，失真環境音效若隱若現，迷幻懷舊情緒，褪色粉黃色調，夢核濾鏡動態渲染，畫面顆粒隨鏡頭移動持續浮動"},{"style":"紙雕動畫","text":"{input}，紙雕立體展開運鏡，斜角層次緩慢推進展現摺疊深度，紙張開合聲清脆輕盈，驚喜童趣情緒，柔和粉彩紙色調，立體紙藝動態渲染，層次陰影隨開合角度持續堆疊變化"},{"style":"太空紀實","text":"{input}，太空藝術巡遊運鏡，天文望遠鏡視角緩慢橫移展現星雲全景，宇宙靜謐配樂空靈深遠，浩瀚寧靜情緒，深邃紫藍星空色調，天文藝術動態渲染，星塵粒子隨鏡頭移動持續瀰漫飄散"}];
+
+  const ideaInput = document.getElementById('ideaInput');
+  const charCount = document.getElementById('charCount');
+  const modeCards = document.querySelectorAll('.mode-card');
+  const forgeBtn = document.getElementById('forgeBtn');
+  const randomBtn = document.getElementById('randomBtn');
+  const outputBody = document.getElementById('outputBody');
+  const outputTitle = document.getElementById('outputTitle');
+  const outputMeta = document.getElementById('outputMeta');
+  const copyBtn = document.getElementById('copyBtn');
+  const scanSweep = document.getElementById('scanSweep');
+  const flashOverlay = document.getElementById('flashOverlay');
+  const historyPanel = document.getElementById('historyPanel');
+  const historyList = document.getElementById('historyList');
+
+  let currentMode = 'image';
+  let lastPrompt = '';
+  let history = [];
+
+  const RANDOM_IDEAS = [
+    "貓狗趣味路邊攤爭奪市場搶客人",
+    "老奶奶操作巨型機械手臂做飯",
+    "章魚在城市裡當交通指揮",
+    "機器人與流浪貓分享一碗麵",
+    "巨型金魚游過霓虹夜市",
+    "外星使者向便利店店員問路",
+    "熊貓騎著滑板穿越古老市集",
+    "會說話的自動販賣機與孤獨旅人",
+    "機械蝴蝶在廢棄工廠裡起舞",
+    "老式打字機自己打出一首詩",
+    "無人機送餐員在暴雨中穿梭巷弄",
+    "巨大烏龜背著一座小城市漫遊",
+    "AI 畫家在虛空中作畫",
+    "章魚廚師掌控整間拉麵店",
+    "機器狗與真狗一起追球"
+  ];
+
+  function updateCharCount() {
+    charCount.textContent = ideaInput.value.length + ' / 200';
+  }
+  ideaInput.addEventListener('input', updateCharCount);
+
+  modeCards.forEach(card => {
+    card.addEventListener('click', () => {
+      modeCards.forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      currentMode = card.dataset.mode;
+      updateForgeBtnStyle();
+    });
+  });
+
+  function updateForgeBtnStyle() {
+    if (currentMode === 'video') {
+      forgeBtn.classList.add('mode-video');
+    } else {
+      forgeBtn.classList.remove('mode-video');
+    }
+  }
+
+  randomBtn.addEventListener('click', () => {
+    const idea = RANDOM_IDEAS[Math.floor(Math.random() * RANDOM_IDEAS.length)];
+    ideaInput.value = idea;
+    updateCharCount();
+    ideaInput.focus();
+  });
+
+  function pickTemplate(mode) {
+    const pool = mode === 'video' ? VIDEO_TEMPLATES : IMAGE_TEMPLATES;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function typewriterReveal(text, mode) {
+    outputBody.classList.remove('placeholder');
+    outputBody.textContent = '';
+    const cursor = document.createElement('span');
+    cursor.className = 'cursor-blink' + (mode === 'video' ? ' video' : '');
+    outputBody.appendChild(cursor);
+
+    let i = 0;
+    const step = Math.max(1, Math.floor(text.length / 60));
+    const interval = setInterval(() => {
+      i += step;
+      const chunk = text.slice(0, i);
+      outputBody.textContent = chunk;
+      outputBody.appendChild(cursor);
+      if (i >= text.length) {
+        outputBody.textContent = text;
+        clearInterval(interval);
+      }
+    }, 16);
+  }
+
+  function renderMeta(tpl, mode) {
+    outputMeta.style.display = 'flex';
+    outputMeta.innerHTML = '';
+    const styleTag = document.createElement('span');
+    styleTag.className = 'meta-tag style-tag' + (mode === 'video' ? ' video' : '');
+    styleTag.textContent = tpl.style;
+    outputMeta.appendChild(styleTag);
+
+    const modeTag = document.createElement('span');
+    modeTag.className = 'meta-tag';
+    modeTag.textContent = mode === 'video' ? '影片提示詞' : '圖片提示詞';
+    outputMeta.appendChild(modeTag);
+
+    const lenTag = document.createElement('span');
+    lenTag.className = 'meta-tag';
+    lenTag.textContent = tpl.text.length + ' 字';
+    outputMeta.appendChild(lenTag);
+  }
+
+  function addHistory(idea, mode, styleName) {
+    history.unshift({ idea, mode, styleName });
+    history = history.slice(0, 5);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (history.length === 0) {
+      historyPanel.classList.remove('has-items');
+      return;
+    }
+    historyPanel.classList.add('has-items');
+    historyList.innerHTML = '';
+    history.forEach(h => {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      const textSpan = document.createElement('div');
+      textSpan.className = 'h-text';
+      textSpan.textContent = h.idea;
+      const tagSpan = document.createElement('div');
+      tagSpan.className = 'h-tag';
+      tagSpan.textContent = (h.mode === 'video' ? '影片' : '圖片') + ' · ' + h.styleName;
+      row.appendChild(textSpan);
+      row.appendChild(tagSpan);
+      historyList.appendChild(row);
+    });
+  }
+
+  function triggerForgeFX(mode) {
+    scanSweep.classList.remove('active');
+    flashOverlay.classList.remove('active', 'orange-flash');
+    void scanSweep.offsetWidth;
+    void flashOverlay.offsetWidth;
+    scanSweep.classList.add('active');
+    if (mode === 'video') {
+      flashOverlay.classList.add('orange-flash');
+    }
+    flashOverlay.classList.add('active');
+    forgeBtn.classList.add('forging');
+    setTimeout(() => {
+      scanSweep.classList.remove('active');
+      flashOverlay.classList.remove('active');
+      forgeBtn.classList.remove('forging');
+    }, 900);
+  }
+
+  function doForge() {
+    const idea = ideaInput.value.trim();
+    if (!idea) {
+      ideaInput.focus();
+      ideaInput.style.borderColor = 'var(--danger)';
+      setTimeout(() => { ideaInput.style.borderColor = ''; }, 600);
+      return;
+    }
+
+    triggerForgeFX(currentMode);
+
+    const tpl = pickTemplate(currentMode);
+    const finalText = tpl.text.replace('{input}', idea);
+    lastPrompt = finalText;
+
+    outputTitle.classList.add('ready');
+    if (currentMode === 'video') {
+      outputTitle.classList.add('video');
+    } else {
+      outputTitle.classList.remove('video');
+    }
+
+    setTimeout(() => {
+      typewriterReveal(finalText, currentMode);
+      renderMeta(tpl, currentMode);
+      addHistory(idea, currentMode, tpl.style);
+      copyBtn.classList.remove('copied');
+      copyBtn.textContent = '複製提示詞';
+    }, 350);
+  }
+
+  forgeBtn.addEventListener('click', doForge);
+
+  copyBtn.addEventListener('click', () => {
+    if (!lastPrompt) return;
+    const finish = () => {
+      copyBtn.classList.add('copied');
+      copyBtn.textContent = '已複製 ✓';
+      setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.textContent = '複製提示詞';
+      }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lastPrompt).then(finish).catch(() => {
+        fallbackCopy(lastPrompt);
+        finish();
+      });
+    } else {
+      fallbackCopy(lastPrompt);
+      finish();
+    }
+  });
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  updateForgeBtnStyle();
+})();
+</script>
+
+</body>
+</html>
